@@ -7,6 +7,7 @@
 //   redirect to Spotify and back: the one-time PKCE verifier/state (deleted right after login),
 //   the Client ID (not a secret) and the page you were on.
 import { DEFAULT_CLIENT_ID } from './config.js';
+import { t } from './i18n.js';
 
 const SS = {
   clientId: 'ss_client_id',
@@ -29,13 +30,6 @@ export const SCOPES = [
   'playlist-modify-public',
   'ugc-image-upload',
 ].join(' ');
-
-export const SCOPE_INFO = [
-  'Deine Top-Songs, Top-Künstler und zuletzt gehörten Songs lesen',
-  'Sehen, was gerade läuft',
-  'Anzahl deiner gespeicherten Songs, Playlists und gefolgten Künstler lesen',
-  'Playlists anlegen und befüllen (nur wenn du auf „Playlist erstellen“ klickst)',
-];
 
 // The folder the app is served from, e.g. https://user.github.io/spotystats/ or http://127.0.0.1:8888/
 // (Spotify only allows http for loopback IPs, so locally the app always runs on 127.0.0.1.)
@@ -95,7 +89,7 @@ async function tokenRequest(body) {
     referrerPolicy: 'no-referrer',
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error_description || data.error || `Token-Fehler (${res.status})`);
+  if (!res.ok) throw new Error(data.error_description || data.error || t(`Token-Fehler (${res.status})`, `Token error (${res.status})`));
   token = {
     access_token: data.access_token,
     refresh_token: data.refresh_token || token?.refresh_token,
@@ -120,11 +114,11 @@ export async function handleCallback() {
   history.replaceState(null, '', `${basePath()}${returnHash}`);
   if (error) {
     sessionStorage.removeItem(SS.auto);
-    throw new Error(error === 'access_denied' ? 'Anmeldung abgebrochen.' : `Spotify-Fehler: ${error}`);
+    throw new Error(error === 'access_denied' ? t('Anmeldung abgebrochen.', 'Login cancelled.') : t(`Spotify-Fehler: ${error}`, `Spotify error: ${error}`));
   }
   if (!expectedState || params.get('state') !== expectedState) {
     sessionStorage.removeItem(SS.auto);
-    throw new Error('Anmeldung ungültig (State stimmt nicht). Bitte erneut versuchen.');
+    throw new Error(t('Anmeldung ungültig (State stimmt nicht). Bitte erneut versuchen.', 'Invalid login (state mismatch). Please try again.'));
   }
   try {
     await tokenRequest({ grant_type: 'authorization_code', code, redirect_uri: redirectUri(), code_verifier: verifier });
@@ -142,7 +136,7 @@ export const shouldAutoLogin = () => sessionStorage.getItem(SS.auto) === '1' && 
 
 let refreshing = null;
 export async function refresh() {
-  if (!token?.refresh_token) throw new Error('Sitzung abgelaufen. Bitte neu anmelden.');
+  if (!token?.refresh_token) throw new Error(t('Sitzung abgelaufen. Bitte neu anmelden.', 'Session expired. Please log in again.'));
   refreshing ??= tokenRequest({ grant_type: 'refresh_token', refresh_token: token.refresh_token }).finally(
     () => (refreshing = null),
   );
@@ -150,7 +144,7 @@ export async function refresh() {
 }
 
 export async function getAccessToken() {
-  if (!token) throw new Error('Nicht angemeldet');
+  if (!token) throw new Error(t('Nicht angemeldet', 'Not logged in'));
   if (Date.now() < token.expires_at) return token.access_token;
   return (await refresh()).access_token;
 }
@@ -158,7 +152,9 @@ export async function getAccessToken() {
 /** Forget everything this tab knows. */
 export function logout() {
   token = null;
+  const lang = sessionStorage.getItem('ss_lang');
   sessionStorage.clear();
+  if (lang) sessionStorage.setItem('ss_lang', lang);
 }
 
 /** Removes data that older versions of the app stored permanently. */

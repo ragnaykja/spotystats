@@ -1,11 +1,33 @@
-# Spotystats
+# Spotystats 🐾
 
-Deine Spotify-Statistiken als lokale Web-App: Top-Songs, Top-Künstler, Genres, Hörzeiten,
-dein kompletter Hörverlauf und eine **All-Time-High-Playlist**, die direkt in deinem Account landet.
+Deine Spotify-Hördaten als Statistiken und Diagramme – Top-Songs, Künstler, Alben, Genres,
+Entwicklung, Bibliothek, Stream-Zahlen und eine **All-Time-High-Playlist** direkt in deinem Account.
+Deutsch & Englisch.
 
 **Online:** https://ragnaykja.github.io/spotystats/
 
-## Einmalige Einrichtung
+> **Kein offizielles Spotify-Produkt.** Spotystats ist ein unabhängiges, nicht-kommerzielles
+> Open-Source-Projekt und steht in keiner Verbindung zu Spotify AB. Es wird von Spotify weder
+> unterstützt, geprüft noch gesponsert. Spotify ist eine Marke der Spotify AB.
+
+## Datenschutz – offen und ehrlich
+
+- **Kein Server, keine Datenbank, kein Tracking, keine Cookies, keine Werbung.** Die App ist eine
+  statische Webseite, läuft komplett im Browser und spricht nur direkt mit der Spotify-Schnittstelle.
+- **Nichts wird dauerhaft gespeichert.** Der Zugangsschlüssel und alle Daten liegen nur im
+  Arbeitsspeicher. Im *Session Storage* des Tabs (wird beim Schließen gelöscht) liegen nur
+  Client ID, Sprache, ein „war angemeldet“-Merker und kurz die Einmal-Prüfwerte des Logins.
+- **Login über Spotifys offiziellen OAuth-Flow mit PKCE** – die App sieht nie dein Passwort.
+- **Nur nötige Rechte:** lesen + Playlists anlegen. Die App kann nichts löschen und nichts abspielen.
+- **Ein importierter Datenexport** wird nur lokal gelesen und nie hochgeladen.
+- **Wer trotzdem etwas mitbekommt:** GitHub (Hosting über GitHub Pages) sieht wie jeder Webserver
+  technisch die IP-Adresse beim Laden der Seite; Spotify verarbeitet Login und Abfragen.
+- Eine Content Security Policy verhindert, dass die Seite mit anderen Servern als Spotify spricht.
+- Zugriff jederzeit widerrufen: https://www.spotify.com/account/apps/
+
+Alle Details stehen in der App auf der Seite **Transparenz**.
+
+## Einrichtung
 
 Spotify gibt Hör-Daten nur an „Apps“ aus dem eigenen Developer-Bereich heraus:
 
@@ -15,23 +37,15 @@ Spotify gibt Hör-Daten nur an „Apps“ aus dem eigenen Developer-Bereich hera
    - Lokal: `http://127.0.0.1:8888/`
 3. Client ID kopieren und in der App einfügen
 
-Spotify-Vorgaben für private Apps: Der Besitzer der Spotify-App braucht Premium, und pro App können
-höchstens 5 Personen (im Dashboard unter „User Management“) freigeschaltet werden. Wer nicht
-freigeschaltet ist, legt sich einfach eine eigene App an und nutzt deren Client ID.
+Spotify-Vorgaben: Der Besitzer einer solchen App braucht Premium, und pro App können höchstens
+5 Personen (unter „User Management“) freigeschaltet werden.
 
-Optional: In `js/config.js` lässt sich eine Client ID fest eintragen, dann entfällt die Einrichtung
-für dich und deine freigeschalteten Personen.
+## Stream-Zahlen
 
-## Sicherheit & Datenschutz
-
-- Kein Server, keine Datenbank, kein Tracking, keine Cookies – die App spricht nur direkt mit Spotify.
-- Nichts wird dauerhaft gespeichert: Anmeldung (Tokens) nur im Arbeitsspeicher, importierter
-  Verlauf nur im Arbeitsspeicher. Tab schließen = alles weg.
-- Login über Spotifys offiziellen OAuth-Flow mit PKCE – die App sieht nie dein Passwort und braucht
-  kein Client Secret.
-- Nur die nötigen Rechte (lesen + Playlists anlegen). Die App kann nichts löschen und nichts abspielen.
-- Content-Security-Policy erlaubt nur eigene Skripte und Verbindungen zu Spotify.
-- Zugriff jederzeit widerrufen: https://www.spotify.com/account/apps/
+Die Spotify-Schnittstelle liefert keine Play-Counts, nur Ranglisten (bis ca. 1 Jahr). Echte
+Stream-Zahlen seit Account-Start gibt es über den eigenen Datenexport: unter
+https://www.spotify.com/account/privacy/ den **erweiterten Streaming-Verlauf** anfordern, entpacken
+und die JSON-Dateien unter „Streaming-Verlauf“ laden. Als Stream zählt eine Wiedergabe ab 30 Sekunden.
 
 ## Lokal starten
 
@@ -41,9 +55,6 @@ für dich und deine freigeschalteten Personen.
 
 Danach http://127.0.0.1:8888 öffnen (nicht `localhost`, das lässt Spotify nicht zu).
 
-## Echte All-Time-Zahlen
+---
 
-Über die Schnittstelle liefert Spotify nur Ranglisten (höchstens ca. 1 Jahr) und keine Play-Counts.
-Für alles seit Account-Start: unter https://www.spotify.com/account/privacy/ den
-**erweiterten Streaming-Verlauf** anfordern, das ZIP entpacken und die JSON-Dateien unter
-„Kompletter Verlauf“ importieren. Die Auswertung bleibt lokal im Browser.
+**Pawmade** 🐾

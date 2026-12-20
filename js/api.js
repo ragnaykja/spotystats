@@ -1,4 +1,5 @@
 import { getAccessToken, refresh } from './auth.js';
+import { t } from './i18n.js';
 
 const BASE = 'https://api.spotify.com/v1';
 const cache = new Map();
@@ -48,7 +49,7 @@ export async function api(path, { method = 'GET', body, raw = false, headers = {
     const text = await res.text();
     return text ? JSON.parse(text) : null;
   }
-  throw new ApiError(429, 'Spotify drosselt gerade die Anfragen. Bitte kurz warten.', path);
+  throw new ApiError(429, t('Spotify drosselt gerade die Anfragen. Bitte kurz warten.', 'Spotify is rate-limiting requests right now. Please wait a moment.'), path);
 }
 
 /** Cached GET for data that doesn't change within a session. */
@@ -107,6 +108,48 @@ export async function getTracksByIds(ids) {
     }
   }
   return out;
+}
+
+/** All saved songs (paged, max `max`). Kept in memory for this session only. */
+let savedCache = null;
+export async function getAllSaved(onProgress, max = 5000) {
+  if (savedCache) return savedCache;
+  const items = [];
+  let url = '/me/tracks?limit=50';
+  let total = 0;
+  while (url && items.length < max) {
+    const r = await api(url);
+    total = r.total;
+    items.push(...(r.items || []).filter((i) => i?.track));
+    onProgress?.(items.length, Math.min(total, max));
+    url = r.next;
+  }
+  savedCache = { items, total };
+  return savedCache;
+}
+
+let playlistCache = null;
+export async function getAllPlaylists(max = 1000) {
+  if (playlistCache) return playlistCache;
+  const items = [];
+  let url = '/me/playlists?limit=50';
+  let total = 0;
+  while (url && items.length < max) {
+    const r = await api(url);
+    total = r.total;
+    items.push(...(r.items || []).filter(Boolean));
+    url = r.next;
+  }
+  playlistCache = { items, total };
+  return playlistCache;
+}
+/** Track count of a playlist object (field was renamed from `tracks` to `items` in 2026). */
+export const playlistSize = (p) => p?.items?.total ?? p?.tracks?.total ?? 0;
+
+export function clearAllCaches() {
+  cache.clear();
+  savedCache = null;
+  playlistCache = null;
 }
 
 export async function searchTrackUri(name, artist) {
