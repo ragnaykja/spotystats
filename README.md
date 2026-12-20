@@ -22,6 +22,17 @@ freigeschaltet ist, legt sich einfach eine eigene App an und nutzt deren Client 
 Optional: In `js/config.js` lässt sich eine Client ID fest eintragen, dann entfällt die Einrichtung
 für dich und deine freigeschalteten Personen.
 
+## Sicherheit & Datenschutz
+
+- Kein Server, keine Datenbank, kein Tracking, keine Cookies – die App spricht nur direkt mit Spotify.
+- Nichts wird dauerhaft gespeichert: Anmeldung (Tokens) nur im Arbeitsspeicher, importierter
+  Verlauf nur im Arbeitsspeicher. Tab schließen = alles weg.
+- Login über Spotifys offiziellen OAuth-Flow mit PKCE – die App sieht nie dein Passwort und braucht
+  kein Client Secret.
+- Nur die nötigen Rechte (lesen + Playlists anlegen). Die App kann nichts löschen und nichts abspielen.
+- Content-Security-Policy erlaubt nur eigene Skripte und Verbindungen zu Spotify.
+- Zugriff jederzeit widerrufen: https://www.spotify.com/account/apps/
+
 ## Lokal starten
 
 ```bash

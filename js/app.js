@@ -21,6 +21,15 @@ const img = (images, size = 'small') => {
   if (size === 'small') return (sorted.find((i) => (i.width || 0) >= 64) || sorted.at(-1)).url;
   return (sorted.find((i) => (i.width || 0) >= 300) || sorted.at(-1)).url;
 };
+/** Only allow https links to Spotify (defence in depth for data coming from outside). */
+const safeUrl = (u) => {
+  try {
+    const url = new URL(u);
+    return url.protocol === 'https:' && /(^|\.)spotify\.com$/.test(url.hostname) ? url.href : '#';
+  } catch {
+    return '#';
+  }
+};
 const artistNames = (t) => t.artists?.map((a) => a.name).join(', ') || '';
 function ago(ts) {
   const s = (Date.now() - ts) / 1000;
@@ -74,6 +83,7 @@ async function main() {
     location.replace(location.href.replace('//localhost', '//127.0.0.1'));
     return;
   }
+  auth.purgeLegacyStorage();
   let callbackError = null;
   try {
     await auth.handleCallback();
@@ -81,7 +91,11 @@ async function main() {
     callbackError = e.message;
   }
   if (!auth.getClientId()) return renderSetup();
-  if (!auth.isLoggedIn()) return renderLogin(callbackError);
+  if (!auth.isLoggedIn()) {
+    // Tokens are never stored, so a reload needs a fresh (silent) Spotify login.
+    if (!callbackError && auth.shouldAutoLogin()) return auth.login();
+    return renderLogin(callbackError);
+  }
   try {
     state.me = await api('/me');
   } catch (e) {
@@ -94,7 +108,7 @@ async function main() {
     auth.logout();
     return renderLogin(e.message);
   }
-  state.history = await H.load();
+  state.history = null;
   renderShell();
   addEventListener('hashchange', route);
   route();
@@ -120,7 +134,7 @@ function renderSetup(err) {
         <button class="btn primary">Weiter</button>
       </form>
       ${err ? `<p class="error">${esc(err)}</p>` : ''}
-      <p class="hint">Hinweis: Spotify verlangt für solche privaten Apps, dass der Besitzer der App Spotify Premium hat. Weitere Personen (max. 5) kannst du unter „User Management“ freischalten. Die Client ID wird nur lokal in deinem Browser gespeichert.</p>
+      <p class="hint">Hinweis: Spotify verlangt für solche privaten Apps, dass der Besitzer der App Spotify Premium hat. Weitere Personen (max. 5) kannst du unter „User Management“ freischalten. Die Client ID ist kein Geheimnis und wird nur in diesem Tab gemerkt, bis du ihn schließt.</p>
     </div>
   </main>`;
   $('#copyRu').onclick = () => {
@@ -145,12 +159,29 @@ function renderLogin(err, showReset) {
       ${err ? `<p class="error">${esc(err)}</p>` : ''}
       <button class="link" id="resetBtn">${showReset ? 'Client ID ändern' : 'Andere Client ID verwenden'}</button>
     </div>
+    ${privacyCard()}
   </main>`;
   $('#loginBtn').onclick = () => auth.login();
   $('#resetBtn').onclick = () => {
-    auth.resetApp();
+    auth.logout();
     renderSetup();
   };
+}
+
+function privacyCard() {
+  return `<details class="card privacy">
+    <summary><b>🔒 Sicher & privat</b> – was passiert mit meinen Daten?</summary>
+    <ul>
+      <li><b>Kein Server, keine Datenbank, kein Tracking, keine Cookies.</b> Die App läuft komplett in deinem Browser und spricht nur direkt mit Spotify.</li>
+      <li><b>Nichts wird gespeichert.</b> Deine Anmeldung und alle Daten existieren nur in diesem Tab. Tab schließen = alles weg.</li>
+      <li><b>Dein Passwort sieht die App nie.</b> Du meldest dich direkt bei Spotify an (offizieller OAuth-Login mit PKCE).</li>
+      <li><b>Dein Datenexport bleibt bei dir.</b> Importierte Dateien werden nur lokal gelesen, nie hochgeladen.</li>
+      <li><b>Offener Quellcode</b> – jeder kann nachprüfen, was die App tut: <a href="https://github.com/ragnaykja/spotystats" target="_blank" rel="noopener">github.com/ragnaykja/spotystats</a></li>
+    </ul>
+    <p class="small muted">Die App fragt nur diese Rechte an:</p>
+    <ul class="small muted">${auth.SCOPE_INFO.map((s) => `<li>${esc(s)}</li>`).join('')}</ul>
+    <p class="small muted">Sie kann <b>nichts löschen</b>, nichts abspielen und sieht weder E-Mail noch Zahlungsdaten. Zugriff jederzeit widerrufen: <a href="https://www.spotify.com/account/apps/" target="_blank" rel="noopener">spotify.com/account/apps</a></p>
+  </details>`;
 }
 
 function logo() {
@@ -174,8 +205,10 @@ function renderShell() {
   </div>`;
   $('#logout').onclick = () => {
     auth.logout();
-    location.hash = '';
-    location.reload();
+    state.me = null;
+    state.history = null;
+    history.replaceState(null, '', location.pathname);
+    renderLogin();
   };
 }
 
@@ -199,7 +232,8 @@ async function route() {
   } catch (e) {
     if (seq !== routeSeq) return;
     console.error(e);
-    view.innerHTML = `<div class="card error-card"><h2>Da ist was schiefgelaufen</h2><p>${esc(e.message)}</p><button class="btn" onclick="location.reload()">Neu laden</button></div>`;
+    view.innerHTML = `<div class="card error-card"><h2>Da ist was schiefgelaufen</h2><p>${esc(e.message)}</p><button class="btn" id="reloadBtn">Neu laden</button></div>`;
+    $('#reloadBtn', view).onclick = () => location.reload();
   }
 }
 
@@ -232,7 +266,7 @@ function movement(id, rank, compareIds) {
 }
 
 function trackRow(t, i, { mv = '', right } = {}) {
-  return `<a class="trow" href="${esc(t.external_urls?.spotify || '#')}" target="_blank" rel="noopener">
+  return `<a class="trow" href="${esc(safeUrl(t.external_urls?.spotify))}" target="_blank" rel="noopener">
     <span class="rank">${i + 1}</span>
     <div class="thumb">${img(t.album?.images) ? `<img src="${esc(img(t.album.images))}" alt="" loading="lazy">` : ''}</div>
     <div class="meta"><div class="title">${esc(t.name)}${t.explicit ? ' <span class="e">E</span>' : ''}</div><div class="sub">${esc(artistNames(t))} · ${esc(t.album?.name)}</div></div>
@@ -364,7 +398,7 @@ VIEWS.overview = {
         }
         const cover = img(item.album?.images || item.images);
         const p = np.duration_ms || item.duration_ms ? (np.progress_ms / item.duration_ms) * 100 : 0;
-        box.innerHTML = `<a class="card now" href="${esc(item.external_urls?.spotify)}" target="_blank" rel="noopener">
+        box.innerHTML = `<a class="card now" href="${esc(safeUrl(item.external_urls?.spotify))}" target="_blank" rel="noopener">
           <div class="thumb lg">${cover ? `<img src="${esc(cover)}" alt="">` : ''}</div>
           <div class="meta"><div class="eyebrow">${np.is_playing ? '<span class="eq"><i></i><i></i><i></i></span> Läuft gerade' : 'Pausiert'}</div>
           <div class="title">${esc(item.name)}</div><div class="sub">${esc(item.artists ? artistNames(item) : item.show?.name)}</div>
@@ -411,7 +445,7 @@ VIEWS.tracks = {
           isPublic: false,
           uris: this.tracks.map((t) => t.uri),
         });
-        btn.outerHTML = `<a class="btn primary sm" href="${esc(playlist.external_urls.spotify)}" target="_blank" rel="noopener">In Spotify öffnen ↗</a>`;
+        btn.outerHTML = `<a class="btn primary sm" href="${esc(safeUrl(playlist.external_urls?.spotify))}" target="_blank" rel="noopener">In Spotify öffnen ↗</a>`;
       } catch (err) {
         btn.disabled = false;
         btn.textContent = 'Erneut versuchen';
@@ -435,7 +469,7 @@ VIEWS.artists = {
       artists.length
         ? `<div class="artist-grid">${artists
             .map(
-              (a, i) => `<a class="artist${i < 3 ? ' podium' : ''}" href="${esc(a.external_urls?.spotify)}" target="_blank" rel="noopener">
+              (a, i) => `<a class="artist${i < 3 ? ' podium' : ''}" href="${esc(safeUrl(a.external_urls?.spotify))}" target="_blank" rel="noopener">
         <div class="artist-img">${img(a.images, 'large') ? `<img src="${esc(img(a.images, i < 3 ? 'large' : 'small'))}" alt="" loading="lazy">` : ''}<span class="badge">${i + 1}</span></div>
         <div class="artist-name">${esc(a.name)} ${movement(a.id, i, cmp)}</div>
         <div class="artist-genres">${esc((a.genres || []).slice(0, 2).join(' · '))}</div>
@@ -531,8 +565,19 @@ VIEWS.recent = {
 };
 
 // ---------- All-Time-High ----------
-const ATH_KEY = 'ss_ath_playlist';
 const athState = { source: null, count: 50, sort: 'plays', name: 'All-Time High', isPublic: false, cover: true, update: true };
+
+/** Looks for one of your own playlists with exactly this name (instead of remembering an ID). */
+async function findOwnPlaylist(name) {
+  let url = '/me/playlists?limit=50';
+  for (let page = 0; url && page < 6; page++) {
+    const r = await api(url);
+    const hit = (r.items || []).find((p) => p && p.owner?.id === state.me.id && p.name === name);
+    if (hit) return hit;
+    url = r.next;
+  }
+  return null;
+}
 
 async function athCandidates() {
   const h = state.history;
@@ -616,7 +661,6 @@ VIEWS.ath = {
     if (!h) athState.source = 'api';
     const items = await athCandidates();
     this.items = items;
-    const saved = JSON.parse(localStorage.getItem(ATH_KEY) || 'null');
     const counts = athState.source === 'history' ? [25, 50, 100, 200, 500] : [25, 50, 100, 150];
     if (!counts.includes(athState.count)) athState.count = 50;
     const subtitle = athState.source === 'history' ? `Seit ${new Date(h.firstTs).getFullYear()} · Top ${items.length}` : `Deine Top ${items.length}`;
@@ -648,9 +692,9 @@ VIEWS.ath = {
         <div class="field"><label for="athName">Name der Playlist</label><input id="athName" value="${esc(athState.name)}" maxlength="100"></div>
         <label class="check"><input type="checkbox" id="athPublic" ${athState.isPublic ? 'checked' : ''}> Öffentlich im Profil anzeigen</label>
         <label class="check"><input type="checkbox" id="athCover" ${athState.cover ? 'checked' : ''}> Eigenes Cover erzeugen</label>
-        ${saved ? `<label class="check"><input type="checkbox" id="athUpdate" ${athState.update ? 'checked' : ''}> Bestehende Playlist „${esc(saved.name)}“ aktualisieren statt neu anlegen</label>` : ''}
+        <label class="check"><input type="checkbox" id="athUpdate" ${athState.update ? 'checked' : ''}> Gibt es schon eine Playlist von dir mit diesem Namen, wird sie aktualisiert statt doppelt angelegt</label>
         <div class="cover-prev"><img id="coverImg" alt="Cover-Vorschau"></div>
-        <button class="btn primary wide" id="athCreate">${saved && athState.update ? 'Playlist aktualisieren' : 'Playlist erstellen'}</button>
+        <button class="btn primary wide" id="athCreate">Playlist erstellen</button>
         <div id="athStatus" class="status" aria-live="polite"></div>
       </div>
 
@@ -687,12 +731,7 @@ VIEWS.ath = {
       athState.cover = e.target.checked;
       refreshCover();
     };
-    const upd = $('#athUpdate', view);
-    if (upd)
-      upd.onchange = (e) => {
-        athState.update = e.target.checked;
-        $('#athCreate', view).textContent = athState.update ? 'Playlist aktualisieren' : 'Playlist erstellen';
-      };
+    $('#athUpdate', view).onchange = (e) => (athState.update = e.target.checked);
 
     $('#athCreate', view).onclick = async (e) => {
       const btn = e.currentTarget;
@@ -714,11 +753,10 @@ VIEWS.ath = {
             } else missing++;
           }
         }
-        if (missing && state.history) await H.save(state.history);
         const unique = [...new Set(uris)];
         status.textContent = 'Erstelle Playlist …';
-        const saved = JSON.parse(localStorage.getItem(ATH_KEY) || 'null');
         const name = athState.name.trim() || 'All-Time High';
+        const existing = athState.update ? await findOwnPlaylist(name).catch(() => null) : null;
         const desc =
           athState.source === 'history'
             ? `Meine ${unique.length} meistgehörten Songs seit ${new Date(state.history.firstTs).getFullYear()} (nach ${athState.sort === 'plays' ? 'Plays' : 'Hörzeit'}). Stand: ${new Date().toLocaleDateString('de-DE')}. Erstellt mit Spotystats.`
@@ -729,13 +767,12 @@ VIEWS.ath = {
           isPublic: athState.isPublic,
           uris: unique,
           coverBase64: athState.cover ? makeCover(name, this.subtitle) : null,
-          existingId: saved && athState.update ? saved.id : null,
+          existingId: existing?.id || null,
           onProgress: (d, t) => (status.textContent = `Füge Songs hinzu … ${d}/${t}`),
         });
-        localStorage.setItem(ATH_KEY, JSON.stringify({ id: playlist.id, name }));
-        status.innerHTML = `<div class="success">✓ Fertig! ${unique.length} Songs in „${esc(name)}“.${missing ? ` ${missing} Songs nicht gefunden.` : ''}${
+        status.innerHTML = `<div class="success">✓ ${existing ? 'Aktualisiert' : 'Fertig'}! ${unique.length} Songs in „${esc(name)}“.${missing ? ` ${missing} Songs nicht gefunden.` : ''}${
           athState.cover && !coverOk ? ' (Cover konnte nicht hochgeladen werden.)' : ''
-        }</div><a class="btn spotify wide" href="${esc(playlist.external_urls?.spotify)}" target="_blank" rel="noopener">In Spotify öffnen ↗</a>`;
+        }</div><a class="btn spotify wide" href="${esc(safeUrl(playlist.external_urls?.spotify || existing?.external_urls?.spotify))}" target="_blank" rel="noopener">In Spotify öffnen ↗</a>`;
       } catch (err) {
         status.innerHTML = `<p class="error">Fehler: ${esc(err.message)}</p>`;
       } finally {
@@ -767,9 +804,9 @@ VIEWS.history = {
           <input type="file" id="files" accept=".json,application/json" multiple hidden>
           <b>JSON-Dateien hier ablegen</b><span>oder klicken zum Auswählen</span>
         </label>
-        <div class="row-form"><button class="btn ghost sm" id="pickDir">Ganzen Ordner wählen</button>${h ? '<button class="btn ghost sm danger" id="clearHist">Import löschen</button>' : ''}</div>
+        <div class="row-form"><button class="btn ghost sm" id="pickDir">Ganzen Ordner wählen</button>${h ? '<button class="btn ghost sm danger" id="clearHist">Verlauf schließen</button>' : ''}</div>
         <input type="file" id="dir" webkitdirectory hidden>
-        <p class="hint">Alles wird nur lokal in deinem Browser ausgewertet und gespeichert – nichts wird hochgeladen.</p>
+        <p class="hint">🔒 Die Dateien werden nur in deinem Browser gelesen – nichts wird hochgeladen oder gespeichert. Beim Schließen oder Neuladen des Tabs ist die Auswertung wieder weg.</p>
         <div id="impStatus" class="status" aria-live="polite"></div>
       </div>`;
     if (!h) return `<div class="page-head"><div><h1>Kompletter Verlauf</h1><p class="muted">Echte All-Time-Statistiken aus deinem Spotify-Datenexport</p></div></div>${importer}`;
@@ -899,8 +936,6 @@ VIEWS.history = {
     const clr = $('#clearHist', view);
     if (clr)
       clr.onclick = async () => {
-        if (!confirm('Importierten Verlauf aus diesem Browser löschen?')) return;
-        await H.clear();
         state.history = null;
         athState.source = 'api';
         rerender();

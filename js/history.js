@@ -1,30 +1,9 @@
 // Import & aggregation of the Spotify data export (privacy settings → "Extended streaming history"
-// or the basic "Account data" export). Everything stays in the browser (IndexedDB).
+// or the basic "Account data" export). Files are read locally; nothing is uploaded or stored.
+// The result lives only in memory and is gone when the tab is closed or reloaded.
 
 const PLAY_MIN_MS = 30_000; // a stream counts as a "play" from 30 seconds on
 const KEEP_TRACKS = 5000;
-
-// ---------- IndexedDB ----------
-function db() {
-  return new Promise((resolve, reject) => {
-    const req = indexedDB.open('spotystats', 1);
-    req.onupgradeneeded = () => req.result.createObjectStore('kv');
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
-  });
-}
-async function kv(mode, fn) {
-  const d = await db();
-  return new Promise((resolve, reject) => {
-    const tx = d.transaction('kv', mode);
-    const req = fn(tx.objectStore('kv'));
-    tx.oncomplete = () => resolve(req?.result);
-    tx.onerror = () => reject(tx.error);
-  });
-}
-export const load = () => kv('readonly', (s) => s.get('history')).catch(() => null);
-export const save = (agg) => kv('readwrite', (s) => s.put(agg, 'history'));
-export const clear = () => kv('readwrite', (s) => s.delete('history'));
 
 // ---------- Parsing ----------
 function normalize(row) {
@@ -111,7 +90,6 @@ export async function importFiles(files, onProgress) {
   await new Promise((r) => setTimeout(r, 20));
   const agg = aggregate(rows);
   agg.files = used;
-  await save(agg);
   return agg;
 }
 

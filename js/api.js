@@ -25,6 +25,8 @@ export async function api(path, { method = 'GET', body, raw = false, headers = {
         ...headers,
       },
       body: body === undefined ? undefined : raw ? body : JSON.stringify(body),
+      credentials: 'omit',
+      referrerPolicy: 'no-referrer',
     });
     if (res.status === 401 && attempt === 0) {
       await refresh();
