@@ -2,6 +2,7 @@ import { t } from '../i18n.js';
 import { getTracksByIds } from '../api.js';
 import { barChart, meterList, heatmap } from '../charts.js';
 import * as H from '../history.js';
+import { minutesSection } from './minutes.js';
 import {
   $, $$, esc, num, num1, pct, hrs, mins, img, dateFmt, shortDate, state, stat, pageHead, rerender, HOUR_LABELS, weekdays,
 } from '../util.js';
@@ -136,6 +137,8 @@ export const history = {
       return `${pageHead(t('Streaming-Verlauf', 'Streaming history'), t('Echte Stream-Zahlen und All-Time-Statistiken aus deinem Spotify-Datenexport', 'Real stream counts and all-time statistics from your Spotify data export'))}${importer(null)}`;
 
     const years = Object.keys(h.years).sort();
+    const lastYear = new Date(h.lastTs).getFullYear();
+    if (!h.years[this.year]) this.year = lastYear;
     const monthKeys = Object.keys(h.months).sort();
     const wd = weekdays();
     const platforms = Object.entries(h.platforms).sort((a, b) => b[1] - a[1]);
@@ -143,6 +146,8 @@ export const history = {
 
     return `
     ${pageHead(t('Streaming-Verlauf', 'Streaming history'), `${dateFmt(h.firstTs)} – ${dateFmt(h.lastTs)} · ${ext ? t('erweiterter Export', 'extended export') : t('Basis-Export', 'basic export')}`)}
+
+    ${minutesSection(h, this.year, { yearTabs: true })}
 
     <section class="big-numbers">
       <div class="bn"><div class="bn-v grad">${hrs(h.musicMs)}</div><div class="bn-l">${t('Stunden Musik', 'hours of music')}</div><div class="bn-s">${num(h.musicMs / 6e4)} ${t('Minuten', 'minutes')} · ${num1(h.musicMs / 864e5)} ${t('Tage am Stück', 'days non-stop')}</div></div>
@@ -168,10 +173,10 @@ export const history = {
         ${barChart(years.map((y) => ({ label: y, value: h.yearPlays[y] || 0, tip: `${y}: ${num(h.yearPlays[y] || 0)} Streams` })), { height: 170, fmt: num })}</div>
     </section>
 
-    <div class="card"><h2>${t('Jeder Monat', 'Every month')}</h2><p class="muted small">${t('Hörstunden pro Monat', 'Listening hours per month')}</p>
+    <div class="card"><h2>${t('Minuten pro Monat – seit Beginn', 'Minutes per month – all time')}</h2><p class="muted small">${t('Jeder Balken ist ein Monat', 'Each bar is one month')}</p>
       ${barChart(
-        monthKeys.map((k) => ({ label: k.slice(0, 4), value: h.months[k] / 36e5, tip: `${new Date(`${k}-15`).toLocaleDateString(t('de-DE', 'en-GB'), { month: 'long', year: 'numeric' })}: ${hrs(h.months[k])} h` })),
-        { height: 170, labelEvery: 12 },
+        monthKeys.map((k) => ({ label: k.endsWith('-01') ? k.slice(0, 4) : '', value: h.months[k] / 6e4, tip: `${new Date(`${k}-15`).toLocaleDateString(t('de-DE', 'en-GB'), { month: 'long', year: 'numeric' })}: ${num(h.months[k] / 6e4)} ${t('Minuten', 'minutes')}` })),
+        { height: 170 },
       )}</div>
 
     <section class="grid-2">
@@ -217,6 +222,13 @@ export const history = {
 
   mount(view) {
     const h = state.history;
+    $$('[data-year]', view).forEach(
+      (b) =>
+        (b.onclick = () => {
+          this.year = +b.dataset.year;
+          rerender();
+        }),
+    );
     if (h) {
       const draw = (kind) => {
         if (kind === 'tracks') {

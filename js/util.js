@@ -157,3 +157,35 @@ export function lengthBuckets(durations) {
   }
   return labels.map((l, i) => ({ label: l, value: counts[i], tip: `${l} ${t('Min.', 'min')}: ${counts[i]} ${t('Songs', 'songs')}` }));
 }
+
+export const monthNames = () =>
+  t(['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'], ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']);
+
+/** Listening minutes of one calendar year from the imported history. */
+export function yearSummary(h, year) {
+  const months = Array.from({ length: 12 }, (_, m) => h.months[`${year}-${String(m + 1).padStart(2, '0')}`] || 0);
+  const prev = Array.from({ length: 12 }, (_, m) => h.months[`${year - 1}-${String(m + 1).padStart(2, '0')}`] || 0);
+  const last = new Date(h.lastTs);
+  // months of `year` covered by the export (for a fair comparison with the previous year)
+  const covered = last.getFullYear() > year ? 12 : last.getMonth() + 1;
+  const total = months.reduce((a, b) => a + b, 0);
+  const prevSame = prev.slice(0, covered).reduce((a, b) => a + b, 0);
+  const active = months.slice(0, covered).filter((v) => v > 0).length || 1;
+  const best = months.reduce((bi, v, i) => (v > months[bi] ? i : bi), 0);
+  return { year, months, total, prevSame, covered, avg: total / active, best, plays: h.yearPlays[year] || 0 };
+}
+
+/** Genre scores from a ranked artist list (higher rank = more weight). */
+export function genreScores(list) {
+  const score = new Map();
+  const who = new Map();
+  list.forEach((a, i) => {
+    for (const g of a.genres || []) {
+      score.set(g, (score.get(g) || 0) + (list.length - i));
+      if (!who.has(g)) who.set(g, []);
+      who.get(g).push(a.name);
+    }
+  });
+  const total = [...score.values()].reduce((a, b) => a + b, 0) || 1;
+  return [...score.entries()].sort((a, b) => b[1] - a[1]).map(([g, v]) => ({ g, share: v / total, who: who.get(g) }));
+}
